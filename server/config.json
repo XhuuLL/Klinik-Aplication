@@ -1,0 +1,31 @@
+{
+  "clinicName": "Klinik Pratama Sehat & Terpadu",
+  "clinicSubtitle": "Fasilitas Tingkat Pertama",
+  "pin": "1234",
+  "services": [
+    {
+      "code": "A",
+      "name": "Poli Umum & Dokter Keluarga",
+      "description": "Pemeriksaan kesehatan dasar, surat keterangan sehat, resep obat reguler"
+    },
+    {
+      "code": "B",
+      "name": "Poli Gigi & KIA",
+      "description": "Pembersihan karang gigi, penambalan, imunisasi, dan pemeriksaan kehamilan"
+    },
+    {
+      "code": "C",
+      "name": "Kasir, Administrasi & Apotek Farmasi",
+      "description": "Pembayaran tunai/non-tunai, validasi BPJS Kesehatan, dan pengambilan resep obat"
+    }
+  ],
+  "counters": [
+    { "number": 1, "name": "Poli Gigi & KIA", "officer": "drg. Anisa Rahma", "serviceCode": "B" },
+    { "number": 2, "name": "Poli Umum", "officer": "dr. Hendra Gunawan", "serviceCode": "A" },
+    { "number": 3, "name": "Kasir & Pendaftaran BPJS", "officer": "Petugas Loket 3", "serviceCode": "C" },
+    { "number": 4, "name": "Farmasi & Apotek", "officer": "Apt. Dimas Prasetyo", "serviceCode": "C" }
+  ],
+  "announcement": "Harap siapkan KTP / Kartu BPJS Kesehatan dan struk antrean sebelum memasuki ruang loket. Pasien lansia dan disabilitas mendapat prioritas antrean. Tetap jaga kebersihan dan ketertiban.",
+  "operatingHoursStart": "08:00",
+  "operatingHoursEnd": "16:00"
+}

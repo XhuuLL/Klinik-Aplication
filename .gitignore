@@ -1,0 +1,19 @@
+# Folder desain & dokumentasi internal (tidak ikut ter-upload ke GitHub)
+desain/
+PANDUAN_PENGGUNAAN.md
+PROMPT_ANTIGRAVITY.md
+PROGRES.md
+
+# Cache & build Dart/Flutter (mengamankan folder server/)
+.dart_tool/
+.packages
+build/
+.pub-cache/
+.pub/
+
+# Konfigurasi IDE & Sistem Operasi
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
