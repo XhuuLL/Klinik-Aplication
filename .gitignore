@@ -4,6 +4,10 @@ PANDUAN_PENGGUNAAN.md
 PROMPT_ANTIGRAVITY.md
 PROGRES.md
 
+# File environment (berisi kredensial lokal)
+.env
+server/.env
+
 # Cache & build Dart/Flutter (mengamankan folder server/)
 .dart_tool/
 .packages

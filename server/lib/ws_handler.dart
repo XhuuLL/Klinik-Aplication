@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:shared/shared.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -103,6 +104,19 @@ class WsSessionManager {
         client.send(msg);
       }
     }
+  }
+
+  /// Verifikasi PIN: mendukung perbandingan langsung (config.json)
+  /// dan SHA-256 hash (database MySQL).
+  static bool _verifyPin(String inputPin, String storedPin) {
+    // Jika storedPin adalah hex SHA-256 (64 karakter), bandingkan hash.
+    if (storedPin.length == 64 &&
+        RegExp(r'^[0-9a-f]{64}$', caseSensitive: false).hasMatch(storedPin)) {
+      final inputHash = sha256.convert(utf8.encode(inputPin)).toString();
+      return inputHash == storedPin.toLowerCase();
+    }
+    // Perbandingan langsung (config.json tradisional).
+    return inputPin == storedPin;
   }
 
   Future<void> dispose() async {
@@ -287,7 +301,7 @@ class WsSessionManager {
         parsedRole == ClientRole.counter || parsedRole == ClientRole.history;
     if (needsPin) {
       final pin = msg.payload['pin'];
-      if (pin is! String || pin != engine.config.pin) {
+      if (pin is! String || !_verifyPin(pin, engine.config.pin)) {
         session.isAuthenticated = false;
         session.role = parsedRole;
         session.send(

@@ -16,6 +16,8 @@ dependencies:
   web_socket_channel: ^3.0.2
   shared:
     path: ../shared
+  crypto: ^3.0.8
+  mysql1: ^0.23.0
 
 dev_dependencies:
   test: ^1.25.0

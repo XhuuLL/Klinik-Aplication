@@ -110,7 +110,7 @@ class SimAntreServer {
   /// Hentikan server dengan bersih dan tunggu penyimpanan selesai.
   Future<void> stop() async {
     await wsManager.dispose();
-    await engine.storage?.flush();
+    await engine.storage?.dispose();
     await _httpServer?.close(force: true);
     _httpServer = null;
   }

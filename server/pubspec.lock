@@ -90,7 +90,7 @@ packages:
     source: hosted
     version: "1.16.2"
   crypto:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: crypto
       sha256: e3626ae6270383c9e3a549f34c9e4cd26c09ae6a9adaab2bf4737a00340efdc4
@@ -217,6 +217,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  mysql1:
+    dependency: "direct main"
+    description:
+      name: mysql1
+      sha256: "826b51da4e10a08849a9a242ba78459aab8edbe75d3347a8d9090055ef2a59a7"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.23.0"
   node_preamble:
     dependency: transitive
     description:

@@ -32,7 +32,7 @@ class CallResult {
 /// Seluruh pembacaan dan perubahan state di setiap method dijalankan secara
 /// sinkron tanpa `await` di tengahnya untuk mencegah race condition antar loket.
 class QueueEngine {
-  final AppConfig config;
+  AppConfig _config;
   final QueueStorage? storage;
   final DateTime Function() _now;
   final String Function() _idGenerator;
@@ -43,13 +43,16 @@ class QueueEngine {
   final Map<int, String?> _activeTicketByCounter = {};
   final Map<String, int> _lastNumberByService = {};
 
+  AppConfig get config => _config;
+
   QueueEngine._({
-    required this.config,
+    required AppConfig config,
     this.storage,
     required DateTime Function() nowProvider,
     required String Function() idGenerator,
     required String initialDate,
-  })  : _now = nowProvider,
+  })  : _config = config,
+        _now = nowProvider,
         _idGenerator = idGenerator,
         _date = initialDate {
     _resetMaps();
@@ -104,6 +107,50 @@ class QueueEngine {
     return engine;
   }
 
+  /// Inisialisasi engine dengan data yang sudah dimuat secara asinkron
+  /// (misalnya dari MySQL). Tidak memanggil loadSync.
+  factory QueueEngine.initializeWithData({
+    required AppConfig config,
+    QueueStorage? storage,
+    PersistedQueueData? loadedData,
+    DateTime Function()? nowProvider,
+    String Function()? idGenerator,
+    bool demoMode = false,
+  }) {
+    final nowFn = nowProvider ?? DateTime.now;
+    final idFn = idGenerator ?? const Uuid().v4;
+    final todayWib = WibTime.dateKey(nowFn());
+
+    final engine = QueueEngine._(
+      config: config,
+      storage: storage,
+      nowProvider: nowFn,
+      idGenerator: idFn,
+      initialDate: todayWib,
+    );
+
+    if (loadedData != null) {
+      if (loadedData.date != todayWib) {
+        // Data dari hari lain; arsipkan dan mulai baru.
+        if (loadedData.tickets.isNotEmpty && storage != null) {
+          storage.archiveDaySync(loadedData);
+        }
+        engine._version = loadedData.version + 1;
+        if (demoMode) {
+          engine.seedDemoData();
+        } else {
+          storage?.saveAtomicSync(engine._toPersistedData());
+        }
+      } else {
+        engine._restore(loadedData);
+      }
+    } else if (demoMode) {
+      engine.seedDemoData();
+    }
+
+    return engine;
+  }
+
   void _resetMaps() {
     _activeTicketByCounter.clear();
     for (final c in config.counters) {
@@ -152,6 +199,33 @@ class QueueEngine {
 
   String get currentDate => _date;
   int get version => _version;
+
+  /// Salinan data persisten saat ini (dipakai saat sinkronisasi ulang database).
+  PersistedQueueData exportSnapshot() => _toPersistedData();
+
+  /// Perbarui konfigurasi secara langsung di memori (misalnya dari Kelola Data / DB).
+  void updateConfig(AppConfig newConfig) {
+    _config = newConfig;
+    for (final c in _config.counters) {
+      _activeTicketByCounter.putIfAbsent(c.number, () => null);
+    }
+    for (final s in _config.services) {
+      _lastNumberByService.putIfAbsent(s.code, () => 0);
+    }
+    _version++;
+  }
+
+  /// Sinkronkan konfigurasi dan (bila memori belum memiliki tiket) muat tiket DB.
+  void syncFromDatabase(AppConfig dbConfig, PersistedQueueData? dbData) {
+    final todayWib = WibTime.dateKey(_now());
+    _config = dbConfig;
+    if (_tickets.isEmpty && dbData != null && dbData.date == todayWib) {
+      _restore(dbData);
+      _version++;
+    } else {
+      updateConfig(dbConfig);
+    }
+  }
 
   /// Cek pergantian hari (WIB). Jika hari berganti, arsipkan data lama lalu reset.
   bool checkDayRollover() {
@@ -215,7 +289,7 @@ class QueueEngine {
 
     _tickets.add(ticket);
     _version++;
-    _persistAsync();
+    storage?.saveTicketCreated(_toPersistedData(), _cloneTicket(ticket));
     return _cloneTicket(ticket);
   }
 
@@ -233,7 +307,7 @@ class QueueEngine {
     }
 
     final nowUtc = _now().toUtc();
-    _completeActiveIfPresent(counterNumber, nowUtc);
+    final completedTicketId = _completeActiveIfPresent(counterNumber, nowUtc);
 
     final nextTicket = waiting.first;
     nextTicket.status = TicketStatus.called;
@@ -243,11 +317,18 @@ class QueueEngine {
     _activeTicketByCounter[counterNumber] = nextTicket.id;
 
     _version++;
-    _persistAsync();
+    final clonedNext = _cloneTicket(nextTicket);
+    storage?.saveCallTransition(
+      _toPersistedData(),
+      counterNumber: counterNumber,
+      calledTicket: clonedNext,
+      completedTicketId: completedTicketId,
+      completedAt: completedTicketId != null ? nowUtc : null,
+    );
 
     final service = config.serviceByCode(counter.serviceCode)!;
     return CallResult(
-      ticket: _cloneTicket(nextTicket),
+      ticket: clonedNext,
       counter: counter,
       service: service,
     );
@@ -262,11 +343,12 @@ class QueueEngine {
 
     active.calledAt = _now().toUtc();
     _version++;
-    _persistAsync();
+    final cloned = _cloneTicket(active);
+    storage?.saveTicketStatusChange(_toPersistedData(), cloned);
 
     final service = config.serviceByCode(counter.serviceCode)!;
     return CallResult(
-      ticket: _cloneTicket(active),
+      ticket: cloned,
       counter: counter,
       service: service,
     );
@@ -283,8 +365,9 @@ class QueueEngine {
     _activeTicketByCounter[counterNumber] = null;
 
     _version++;
-    _persistAsync();
-    return _cloneTicket(active);
+    final cloned = _cloneTicket(active);
+    storage?.saveTicketStatusChange(_toPersistedData(), cloned);
+    return cloned;
   }
 
   /// Selesaikan pemeriksaan tiket aktif pada [counterNumber].
@@ -299,8 +382,9 @@ class QueueEngine {
     _activeTicketByCounter[counterNumber] = null;
 
     _version++;
-    _persistAsync();
-    return _cloneTicket(active);
+    final cloned = _cloneTicket(active);
+    storage?.saveTicketStatusChange(_toPersistedData(), cloned);
+    return cloned;
   }
 
   /// Panggil tiket spesifik (status `waiting` atau `skipped`) pada [counterNumber].
@@ -333,7 +417,7 @@ class QueueEngine {
     }
 
     final nowUtc = _now().toUtc();
-    _completeActiveIfPresent(counterNumber, nowUtc);
+    final completedTicketId = _completeActiveIfPresent(counterNumber, nowUtc);
 
     target.status = TicketStatus.called;
     target.calledAt = nowUtc;
@@ -342,11 +426,18 @@ class QueueEngine {
     _activeTicketByCounter[counterNumber] = target.id;
 
     _version++;
-    _persistAsync();
+    final clonedTarget = _cloneTicket(target);
+    storage?.saveCallTransition(
+      _toPersistedData(),
+      counterNumber: counterNumber,
+      calledTicket: clonedTarget,
+      completedTicketId: completedTicketId,
+      completedAt: completedTicketId != null ? nowUtc : null,
+    );
 
     final service = config.serviceByCode(counter.serviceCode)!;
     return CallResult(
-      ticket: _cloneTicket(target),
+      ticket: clonedTarget,
       counter: counter,
       service: service,
     );
@@ -580,15 +671,18 @@ class QueueEngine {
     return ticket;
   }
 
-  void _completeActiveIfPresent(int counterNumber, DateTime nowUtc) {
+  String? _completeActiveIfPresent(int counterNumber, DateTime nowUtc) {
     final activeId = _activeTicketByCounter[counterNumber];
-    if (activeId == null) return;
+    if (activeId == null) return null;
+    String? completedId;
     final active = _findTicketById(activeId);
     if (active != null && active.status == TicketStatus.called) {
       active.status = TicketStatus.done;
       active.completedAt = nowUtc;
+      completedId = active.id;
     }
     _activeTicketByCounter[counterNumber] = null;
+    return completedId;
   }
 
   List<Ticket> _waitingTicketsForService(String serviceCode) {

@@ -122,6 +122,31 @@ class QueueStorage {
   /// Tunggu semua penulisan tertunda selesai (berguna saat shutdown / test).
   Future<void> flush() => _writeQueue;
 
+  /// Bersihkan resource penyimpanan saat server berhenti.
+  Future<void> dispose() => flush();
+
+  /// Hook penyimpanan ketika tiket baru dibuat (default: simpan snapshot penuh).
+  Future<void> saveTicketCreated(PersistedQueueData snapshot, Ticket ticket) =>
+      saveAtomic(snapshot);
+
+  /// Hook penyimpanan ketika tiket dipanggil (`callNext` / `callSpecific`).
+  /// Subclass database menjalankan transaksi SQL + row locking di sini.
+  Future<void> saveCallTransition(
+    PersistedQueueData snapshot, {
+    required int counterNumber,
+    required Ticket calledTicket,
+    String? completedTicketId,
+    DateTime? completedAt,
+  }) =>
+      saveAtomic(snapshot);
+
+  /// Hook penyimpanan ketika status/waktu tiket diperbarui (`recall`, `skip`, `complete`).
+  Future<void> saveTicketStatusChange(
+    PersistedQueueData snapshot,
+    Ticket ticket,
+  ) =>
+      saveAtomic(snapshot);
+
   File _nextArchiveFile(String date) {
     final baseName = fileName.endsWith('.json')
         ? fileName.substring(0, fileName.length - 5)
