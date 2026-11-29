@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared/shared.dart';
+import 'package:sim_antre/providers/sound_provider.dart';
+import 'package:sim_antre/services/local_prefs.dart';
 import 'package:sim_antre/services/report_service.dart';
 import 'package:sim_antre/services/sound_service.dart';
 
@@ -7,6 +9,8 @@ class _FakeSoundBackend implements SoundBackend {
   final List<String> events = [];
   int concurrentOps = 0;
   int maxConcurrentOps = 0;
+  bool customShouldReturnFalse = false;
+  bool customShouldThrow = false;
 
   @override
   Future<void> unlock() async {
@@ -21,6 +25,30 @@ class _FakeSoundBackend implements SoundBackend {
     await Future<void>.delayed(const Duration(milliseconds: 25));
     events.add('bell_end');
     concurrentOps--;
+  }
+
+  @override
+  Future<bool> playCustomSound({
+    required String assetPath,
+    required double volume,
+  }) async {
+    concurrentOps++;
+    if (concurrentOps > maxConcurrentOps) maxConcurrentOps = concurrentOps;
+    events.add('custom_start:$assetPath');
+    try {
+      if (customShouldThrow) {
+        throw StateError('Simulated MP3 playback failure');
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 35));
+      if (customShouldReturnFalse) {
+        events.add('custom_failed:$assetPath');
+        return false;
+      }
+      events.add('custom_end:$assetPath');
+      return true;
+    } finally {
+      concurrentOps--;
+    }
   }
 
   @override
@@ -67,7 +95,7 @@ QueueState _sampleExportState() {
     serverTime: base.add(const Duration(minutes: 30)),
     date: '2026-11-27',
     config: const AppConfig(
-      clinicName: 'Klinik Pratama Sehat & Terpadu',
+      clinicName: 'Klinik Paquito Subianto',
       clinicSubtitle: 'Fasilitas Tingkat Pertama',
       pin: '',
       services: [
@@ -101,7 +129,7 @@ QueueState _sampleExportState() {
 }
 
 void main() {
-  group('SoundService antrean suara FIFO & deduplikasi', () {
+  group('SoundService antrean suara FIFO, Wiwok Detok, & fallback', () {
     test('memutar bel lalu TTS berurutan tanpa bertumpuk dan menolak callId duplikat', () async {
       final backend = _FakeSoundBackend();
       final service = SoundService(
@@ -150,6 +178,165 @@ void main() {
       ]);
 
       await service.dispose();
+    });
+
+    test('mode Wiwok Detok memutar MP3 sampai selesai lalu TTS secara bergiliran tanpa bertumpuk', () async {
+      final backend = _FakeSoundBackend();
+      final service = SoundService(
+        backend: backend,
+        gapBetweenAnnouncements: Duration.zero,
+      );
+
+      final f1 = service.enqueueAnnouncement(
+        callId: 'call-w1',
+        displayNumber: 'A-001',
+        counterNumber: 2,
+        volume: 1.0,
+        speechRate: 0.9,
+        voiceId: 'id-ID',
+        callSoundMode: CallSoundMode.wiwokDetok,
+      );
+      final f2 = service.enqueueTestSpeech(
+        text: 'Nomor antrean A, kosong, kosong, satu, silakan menuju loket dua.',
+        volume: 1.0,
+        speechRate: 0.9,
+        voiceId: 'id-ID',
+        callSoundMode: CallSoundMode.wiwokDetok,
+      );
+
+      await Future.wait([f1, f2]);
+
+      expect(backend.maxConcurrentOps, 1);
+      expect(backend.events, [
+        'custom_start:sounds/wiwok-detok.mp3',
+        'custom_end:sounds/wiwok-detok.mp3',
+        'speak_start:Nomor antrean A, kosong, kosong, satu, silakan menuju loket dua.',
+        'speak_end:Nomor antrean A, kosong, kosong, satu, silakan menuju loket dua.',
+        'custom_start:sounds/wiwok-detok.mp3',
+        'custom_end:sounds/wiwok-detok.mp3',
+        'speak_start:Nomor antrean A, kosong, kosong, satu, silakan menuju loket dua.',
+        'speak_end:Nomor antrean A, kosong, kosong, satu, silakan menuju loket dua.',
+      ]);
+
+      await service.dispose();
+    });
+
+    test('jika MP3 Wiwok Detok gagal diputar (error atau false), otomatis beralih ke bel biasa', () async {
+      final backend = _FakeSoundBackend()..customShouldThrow = true;
+      final service = SoundService(
+        backend: backend,
+        gapBetweenAnnouncements: Duration.zero,
+      );
+
+      await service.enqueueAnnouncement(
+        callId: 'call-fallback-throw',
+        displayNumber: 'C-003',
+        counterNumber: 3,
+        volume: 0.8,
+        speechRate: 0.9,
+        voiceId: 'id-ID',
+        callSoundMode: CallSoundMode.wiwokDetok,
+      );
+
+      expect(backend.events, [
+        'custom_start:sounds/wiwok-detok.mp3',
+        'bell_start',
+        'bell_end',
+        'speak_start:Nomor antrean C, kosong, kosong, tiga, silakan menuju loket tiga.',
+        'speak_end:Nomor antrean C, kosong, kosong, tiga, silakan menuju loket tiga.',
+      ]);
+
+      backend.events.clear();
+      backend.customShouldThrow = false;
+      backend.customShouldReturnFalse = true;
+
+      await service.enqueueTestSpeech(
+        text: 'Uji suara gagal MP3.',
+        volume: 0.8,
+        speechRate: 0.9,
+        voiceId: 'id-ID',
+        callSoundMode: CallSoundMode.wiwokDetok,
+      );
+
+      expect(backend.events, [
+        'custom_start:sounds/wiwok-detok.mp3',
+        'custom_failed:sounds/wiwok-detok.mp3',
+        'bell_start',
+        'bell_end',
+        'speak_start:Uji suara gagal MP3.',
+        'speak_end:Uji suara gagal MP3.',
+      ]);
+
+      await service.dispose();
+    });
+
+    test('SoundSettingsNotifier menyimpan dan memulihkan Bunyi Panggilan untuk Panggil, Panggil Ulang, dan Uji Suara', () async {
+      final prefs = <String, String>{};
+      final backend1 = _FakeSoundBackend();
+      final notifier1 = SoundSettingsNotifier(
+        soundService: SoundService(
+          backend: backend1,
+          gapBetweenAnnouncements: Duration.zero,
+        ),
+        readPref: (k) => prefs[k],
+        writePref: (k, v) {
+          if (v == null) {
+            prefs.remove(k);
+          } else {
+            prefs[k] = v;
+          }
+        },
+      );
+
+      expect(notifier1.state.callSoundMode, CallSoundMode.standardBell);
+      notifier1.setCallSoundMode(CallSoundMode.wiwokDetok);
+      expect(prefs[LocalPrefs.callSoundModeKey], CallSoundMode.wiwokDetok.id);
+      notifier1.dispose();
+
+      // Simulasi halaman di-refresh -> buat instance baru membaca dari prefs yang sama
+      final backend2 = _FakeSoundBackend();
+      final notifier2 = SoundSettingsNotifier(
+        soundService: SoundService(
+          backend: backend2,
+          gapBetweenAnnouncements: Duration.zero,
+        ),
+        readPref: (k) => prefs[k],
+        writePref: (k, v) {
+          if (v == null) {
+            prefs.remove(k);
+          } else {
+            prefs[k] = v;
+          }
+        },
+      );
+
+      expect(notifier2.state.callSoundMode, CallSoundMode.wiwokDetok);
+      await notifier2.activateAudio();
+
+      // Panggil Berikutnya
+      await notifier2.announceCall(
+        callId: 'c-next',
+        ticketDisplayNumber: 'A-002',
+        counterNumber: 2,
+      );
+      // Panggil Ulang (callId baru dari server)
+      await notifier2.announceCall(
+        callId: 'c-recall',
+        ticketDisplayNumber: 'A-002',
+        counterNumber: 2,
+      );
+      // Uji Suara
+      await notifier2.playTestSound('Uji Suara Monitor');
+
+      expect(
+        backend2.events
+            .where((e) => e == 'custom_start:sounds/wiwok-detok.mp3')
+            .length,
+        3,
+      );
+      expect(backend2.events.where((e) => e == 'bell_start'), isEmpty);
+
+      notifier2.dispose();
     });
   });
 

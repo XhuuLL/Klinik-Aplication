@@ -7,6 +7,37 @@ import 'package:flutter/services.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:shared/shared.dart';
 
+/// Pilihan bunyi panggilan sebelum ucapan nomor antrean dan loket.
+enum CallSoundMode {
+  standardBell(
+    id: 'standard',
+    label: 'Suara Biasa',
+    description: 'Bel, lalu ucapan nomor dan loket.',
+  ),
+  wiwokDetok(
+    id: 'wiwok_detok',
+    label: 'Wiwok Detok',
+    description: 'Putar MP3 sampai selesai, lalu ucapan nomor dan loket.',
+  );
+
+  final String id;
+  final String label;
+  final String description;
+
+  const CallSoundMode({
+    required this.id,
+    required this.label,
+    required this.description,
+  });
+
+  static CallSoundMode fromId(String? raw) {
+    for (final mode in values) {
+      if (mode.id == raw) return mode;
+    }
+    return CallSoundMode.standardBell;
+  }
+}
+
 /// Pilihan suara TTS yang tersedia.
 class TtsVoiceOption {
   final String id;
@@ -37,10 +68,19 @@ class TtsVoiceOption {
   int get hashCode => Object.hash(id, locale);
 }
 
-/// Kontrak backend pemutar bel & Text-to-Speech agar mudah diuji dan terisolasi.
+/// Kontrak backend pemutar bel, MP3 panggilan, & Text-to-Speech agar mudah diuji dan terisolasi.
 abstract class SoundBackend {
   Future<void> unlock();
   Future<void> playBell({required double volume});
+
+  /// Putar file audio aset kustom sampai selesai.
+  /// Mengembalikan `true` jika pemutaran selesai / tidak dimute / dihentikan manual,
+  /// atau `false` (atau melempar error) jika file gagal diputar agar beralih ke bel biasa.
+  Future<bool> playCustomSound({
+    required String assetPath,
+    required double volume,
+  });
+
   Future<void> speak({
     required String text,
     required double volume,
@@ -55,11 +95,13 @@ abstract class SoundBackend {
 /// Implementasi nyata berbasis `audioplayers` dan `flutter_tts`.
 class PlatformSoundBackend implements SoundBackend {
   static const String bellAssetPath = 'sounds/bell.wav';
+  static const String wiwokDetokAssetPath = 'sounds/wiwok-detok.mp3';
 
   AudioPlayer? _player;
   FlutterTts? _tts;
   bool _ttsInitialized = false;
   bool _disposed = false;
+  Completer<void>? _stopCompleter;
 
   Future<void> _ensureTts() async {
     if (_ttsInitialized || _disposed) return;
@@ -82,6 +124,14 @@ class PlatformSoundBackend implements SoundBackend {
     return _player ??= AudioPlayer();
   }
 
+  void _completePendingStop() {
+    final completer = _stopCompleter;
+    _stopCompleter = null;
+    if (completer != null && !completer.isCompleted) {
+      completer.complete();
+    }
+  }
+
   @override
   Future<void> unlock() async {
     try {
@@ -98,22 +148,75 @@ class PlatformSoundBackend implements SoundBackend {
 
   @override
   Future<void> playBell({required double volume}) async {
-    if (_disposed || volume <= 0) return;
+    await _playAsset(
+      assetPath: bellAssetPath,
+      volume: volume,
+      defaultWaitTimeout: const Duration(seconds: 4),
+    );
+  }
+
+  @override
+  Future<bool> playCustomSound({
+    required String assetPath,
+    required double volume,
+  }) async {
+    return _playAsset(
+      assetPath: assetPath,
+      volume: volume,
+      defaultWaitTimeout: const Duration(seconds: 20),
+    );
+  }
+
+  Future<bool> _playAsset({
+    required String assetPath,
+    required double volume,
+    required Duration defaultWaitTimeout,
+  }) async {
+    if (_disposed || volume <= 0) return true;
+    final player = _ensurePlayer();
+    if (player == null) return false;
+
+    Completer<void>? localStop;
     try {
-      final player = _ensurePlayer();
-      if (player == null) return;
+      _completePendingStop();
       await player.stop();
+      if (_disposed) return true;
+
+      localStop = Completer<void>();
+      _stopCompleter = localStop;
+
       await player.setVolume(volume.clamp(0.0, 1.0));
-      final done = player.onPlayerComplete.first;
-      await player.play(AssetSource(bellAssetPath));
-      await done.timeout(
-        const Duration(seconds: 3),
-        onTimeout: () {},
+      final doneFuture = player.onPlayerComplete.first;
+      await player.play(AssetSource(assetPath));
+
+      final measuredDuration = await player
+          .getDuration()
+          .timeout(const Duration(milliseconds: 500), onTimeout: () => null);
+      final waitTimeout =
+          (measuredDuration != null && measuredDuration > Duration.zero)
+              ? measuredDuration + const Duration(seconds: 4)
+              : defaultWaitTimeout;
+
+      await Future.any<void>([
+        doneFuture,
+        localStop.future,
+      ]).timeout(
+        waitTimeout,
+        onTimeout: () async {
+          try {
+            await player.stop();
+          } catch (_) {}
+        },
       );
+      return true;
     } on MissingPluginException {
-      // Aman di lingkungan headless/test tanpa plugin audio.
+      return false;
     } catch (_) {
-      // Jangan sampai autoplay block menghentikan panggilan TTS berikutnya.
+      return false;
+    } finally {
+      if (identical(_stopCompleter, localStop)) {
+        _stopCompleter = null;
+      }
     }
   }
 
@@ -202,6 +305,7 @@ class PlatformSoundBackend implements SoundBackend {
 
   @override
   Future<void> stop() async {
+    _completePendingStop();
     try {
       await _player?.stop();
     } catch (_) {}
@@ -228,16 +332,18 @@ class _QueuedAudioItem {
   final double volume;
   final double speechRate;
   final String voiceId;
+  final CallSoundMode callSoundMode;
 
   const _QueuedAudioItem({
     required this.text,
     required this.volume,
     required this.speechRate,
     required this.voiceId,
+    required this.callSoundMode,
   });
 }
 
-/// Koordinator antrean pemutaran bel + TTS agar panggilan berurutan (FIFO) dan tidak bertumpuk.
+/// Koordinator antrean pemutaran bel/MP3 + TTS agar panggilan berurutan (FIFO) dan tidak bertumpuk.
 class SoundService {
   static const int maxSeenCallIds = 250;
 
@@ -274,6 +380,7 @@ class SoundService {
     required double volume,
     required double speechRate,
     required String voiceId,
+    CallSoundMode callSoundMode = CallSoundMode.standardBell,
   }) async {
     if (_disposed) return;
     if (callId.isNotEmpty) {
@@ -290,21 +397,24 @@ class SoundService {
       volume: volume,
       speechRate: speechRate,
       voiceId: voiceId,
+      callSoundMode: callSoundMode,
     );
   }
 
-  /// Putar uji suara bel + teks ucapan secara bergiliran (tanpa deduplikasi callId).
+  /// Putar uji suara (bel atau Wiwok Detok + teks ucapan) secara bergiliran (tanpa deduplikasi callId).
   Future<void> enqueueTestSpeech({
     required String text,
     required double volume,
     required double speechRate,
     required String voiceId,
+    CallSoundMode callSoundMode = CallSoundMode.standardBell,
   }) {
     return _enqueueRaw(
       text: text,
       volume: volume,
       speechRate: speechRate,
       voiceId: voiceId,
+      callSoundMode: callSoundMode,
     );
   }
 
@@ -313,6 +423,7 @@ class SoundService {
     required double volume,
     required double speechRate,
     required String voiceId,
+    required CallSoundMode callSoundMode,
   }) {
     if (_disposed) return Future.value();
     _queue.add(
@@ -321,6 +432,7 @@ class SoundService {
         volume: volume,
         speechRate: speechRate,
         voiceId: voiceId,
+        callSoundMode: callSoundMode,
       ),
     );
     _idleFuture ??= _drainQueue();
@@ -332,7 +444,23 @@ class SoundService {
     try {
       while (_queue.isNotEmpty && !_disposed) {
         final item = _queue.removeFirst();
-        await _backend.playBell(volume: item.volume);
+        if (item.callSoundMode == CallSoundMode.wiwokDetok) {
+          var mp3Played = false;
+          try {
+            mp3Played = await _backend.playCustomSound(
+              assetPath: PlatformSoundBackend.wiwokDetokAssetPath,
+              volume: item.volume,
+            );
+          } catch (_) {
+            mp3Played = false;
+          }
+          // Fallback ke bel biasa bila MP3 gagal diputar.
+          if (!mp3Played && !_disposed) {
+            await _backend.playBell(volume: item.volume);
+          }
+        } else {
+          await _backend.playBell(volume: item.volume);
+        }
         if (_disposed) break;
         await _backend.speak(
           text: item.text,

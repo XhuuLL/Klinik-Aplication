@@ -6,6 +6,7 @@ import 'package:shared/shared.dart';
 
 import '../providers/queue_provider.dart';
 import '../providers/sound_provider.dart';
+import '../services/sound_service.dart';
 import '../services/ws_client.dart';
 import '../theme/app_theme.dart';
 import '../widgets/announcement_footer.dart';
@@ -124,13 +125,18 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
   }
 
   void _handleTestSound(String speechText) {
-    ref.read(soundSettingsProvider.notifier).playTestSound(speechText);
+    final notifier = ref.read(soundSettingsProvider.notifier);
+    final mode = ref.read(soundSettingsProvider).callSoundMode;
+    notifier.playTestSound(speechText);
     if (!mounted) return;
+    final prefix = mode == CallSoundMode.wiwokDetok
+        ? 'Memutar uji Wiwok Detok & TTS'
+        : 'Memutar uji bel & TTS';
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Memutar uji bel & TTS: "$speechText"'),
+          content: Text('$prefix: "$speechText"'),
           behavior: SnackBarBehavior.floating,
           backgroundColor: AppColors.primary,
         ),
@@ -160,72 +166,89 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
               title: const Text('Setelan Suara Panggilan'),
               content: SizedBox(
                 width: 380,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Status Audio Browser',
-                            style: AppTextStyles.label,
-                          ),
-                        ),
-                        Switch(
-                          value: sound.audioUnlocked,
-                          activeTrackColor: AppColors.primary,
-                          onChanged: (_) => notifier.toggleAudio(),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Volume: ${(sound.volume * 100).round()}%',
-                      style: AppTextStyles.label,
-                    ),
-                    Slider(
-                      value: sound.volume,
-                      min: 0.0,
-                      max: 1.0,
-                      activeColor: AppColors.primary,
-                      onChanged: notifier.setVolume,
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Kecepatan Bicara: ${sound.speechRate.toStringAsFixed(2)}',
-                      style: AppTextStyles.label,
-                    ),
-                    Slider(
-                      value: sound.speechRate,
-                      min: 0.25,
-                      max: 1.0,
-                      activeColor: AppColors.primary,
-                      onChanged: notifier.setSpeechRate,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('Bahasa / Suara TTS', style: AppTextStyles.label),
-                    const SizedBox(height: 6),
-                    DropdownButtonFormField<String>(
-                      initialValue: currentVoice,
-                      isExpanded: true,
-                      items: voices
-                          .map(
-                            (voice) => DropdownMenuItem<String>(
-                              value: voice.id,
-                              child: Text(
-                                voice.displayLabel,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'Status Audio Browser',
+                              style: AppTextStyles.label,
                             ),
-                          )
-                          .toList(),
-                      onChanged: (val) {
-                        if (val != null) notifier.setPreferredVoice(val);
-                      },
-                    ),
-                  ],
+                          ),
+                          Switch(
+                            value: sound.audioUnlocked,
+                            activeTrackColor: AppColors.primary,
+                            onChanged: (_) => notifier.toggleAudio(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'Volume: ${(sound.volume * 100).round()}%',
+                        style: AppTextStyles.label,
+                      ),
+                      Slider(
+                        value: sound.volume,
+                        min: 0.0,
+                        max: 1.0,
+                        activeColor: AppColors.primary,
+                        onChanged: notifier.setVolume,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Kecepatan Bicara: ${sound.speechRate.toStringAsFixed(2)}',
+                        style: AppTextStyles.label,
+                      ),
+                      Slider(
+                        value: sound.speechRate,
+                        min: 0.25,
+                        max: 1.0,
+                        activeColor: AppColors.primary,
+                        onChanged: notifier.setSpeechRate,
+                      ),
+                      const SizedBox(height: 8),
+                      const Text(
+                        'Bahasa / Suara TTS',
+                        style: AppTextStyles.label,
+                      ),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<String>(
+                        initialValue: currentVoice,
+                        isExpanded: true,
+                        items: voices
+                            .map(
+                              (voice) => DropdownMenuItem<String>(
+                                value: voice.id,
+                                child: Text(
+                                  voice.displayLabel,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            )
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) notifier.setPreferredVoice(val);
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      const Text('Bunyi Panggilan', style: AppTextStyles.label),
+                      const SizedBox(height: 6),
+                      for (final mode in CallSoundMode.values) ...[
+                        _CallSoundOptionTile(
+                          mode: mode,
+                          selected: sound.callSoundMode == mode,
+                          onTap: () => notifier.setCallSoundMode(mode),
+                        ),
+                        if (mode != CallSoundMode.values.last)
+                          const SizedBox(height: 8),
+                      ],
+                    ],
+                  ),
                 ),
               ),
               actions: [
@@ -257,7 +280,7 @@ class _MonitorPageState extends ConsumerState<MonitorPage> {
             if (isWidescreen)
               ClinicWidescreenHeader(
                 clinicName: queueState?.config.clinicName ??
-                    'Klinik Pratama Sehat & Terpadu',
+                    'Klinik Paquito Subianto',
                 clinicSubtitle: queueState?.config.clinicSubtitle ??
                     'Fasilitas Tingkat Pertama',
               )
@@ -1334,6 +1357,71 @@ class _CounterStatusCard extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _CallSoundOptionTile extends StatelessWidget {
+  final CallSoundMode mode;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _CallSoundOptionTile({
+    required this.mode,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? AppColors.primarySoft : AppColors.surfaceMuted,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: selected ? AppColors.primary : AppColors.border,
+            width: selected ? 1.5 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_unchecked,
+              size: 19,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    mode.label,
+                    style: AppTextStyles.cardTitle.copyWith(fontSize: 13.5),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    mode.description,
+                    style: TextStyle(
+                      fontFamily: AppTextStyles.sansFont,
+                      fontSize: 11.5,
+                      color: selected
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

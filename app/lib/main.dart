@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'providers/queue_provider.dart';
 import 'router.dart';
 import 'theme/app_theme.dart';
 
@@ -13,14 +14,14 @@ void main() {
   );
 }
 
-class SimAntreApp extends StatefulWidget {
+class SimAntreApp extends ConsumerStatefulWidget {
   const SimAntreApp({super.key});
 
   @override
-  State<SimAntreApp> createState() => _SimAntreAppState();
+  ConsumerState<SimAntreApp> createState() => _SimAntreAppState();
 }
 
-class _SimAntreAppState extends State<SimAntreApp> {
+class _SimAntreAppState extends ConsumerState<SimAntreApp> {
   late final GoRouter _router;
 
   @override
@@ -37,8 +38,15 @@ class _SimAntreAppState extends State<SimAntreApp> {
 
   @override
   Widget build(BuildContext context) {
+    final clinicName = ref.watch(
+      queueProvider.select((s) => s.queueState?.config.clinicName),
+    );
+    final effectiveClinicName = (clinicName != null && clinicName.isNotEmpty)
+        ? clinicName
+        : 'Klinik Paquito Subianto';
+
     return MaterialApp.router(
-      title: 'SIM-ANTRE — Klinik Pratama Sehat & Terpadu',
+      title: 'SIM-ANTRE — $effectiveClinicName',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(),
       routerConfig: _router,

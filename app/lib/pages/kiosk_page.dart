@@ -156,7 +156,7 @@ class _KioskPageState extends ConsumerState<KioskPage> {
     final ticketUrl = WsUrlResolver.buildTicketUrl(ticket.id);
     final config = ref.read(queueProvider).queueState?.config;
     final clinicName =
-        config?.clinicName ?? 'Klinik Pratama Sehat & Terpadu';
+        config?.clinicName ?? 'Klinik Paquito Subianto';
     ReceiptPaperSize paperSize = ReceiptPaperSize.mm80;
     bool isPrinting = false;
 
@@ -292,7 +292,7 @@ class _KioskPageState extends ConsumerState<KioskPage> {
                               config: config ??
                                   const AppConfig(
                                     clinicName:
-                                        'Klinik Pratama Sehat & Terpadu',
+                                        'Klinik Paquito Subianto',
                                     pin: '',
                                     services: [],
                                     counters: [],

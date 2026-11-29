@@ -1,11 +1,11 @@
 {
-    "name": "sim_antre",
-    "short_name": "sim_antre",
+    "name": "SIM-ANTRE — Klinik Paquito Subianto",
+    "short_name": "SIM-ANTRE",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
     "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "description": "Sistem Antrean Klinik Paquito Subianto Real-Time.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

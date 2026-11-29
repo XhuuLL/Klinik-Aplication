@@ -6,7 +6,7 @@ import 'package:shared/shared.dart';
 import 'package:test/test.dart';
 
 AppConfig _testConfig() => const AppConfig(
-      clinicName: 'Klinik Pratama Sehat & Terpadu',
+      clinicName: 'Klinik Paquito Subianto',
       pin: '1234',
       services: [
         Service(code: 'A', name: 'Poli Umum & Dokter Keluarga'),

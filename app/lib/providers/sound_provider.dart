@@ -2,14 +2,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared/shared.dart';
 
+import '../services/local_prefs.dart';
 import '../services/sound_service.dart';
 
-/// Pengaturan audio bel dan Text-to-Speech (TTS) untuk layar Monitor & tes petugas.
+/// Pengaturan audio bel/MP3 dan Text-to-Speech (TTS) untuk layar Monitor & tes petugas.
 class SoundSettings {
   final bool audioUnlocked;
   final double volume;
   final double speechRate;
   final String preferredVoice;
+  final CallSoundMode callSoundMode;
   final List<TtsVoiceOption> availableVoices;
   final String? lastTestMessage;
 
@@ -18,6 +20,7 @@ class SoundSettings {
     this.volume = 1.0,
     this.speechRate = kIsWeb ? 0.9 : 0.5,
     this.preferredVoice = 'id-ID',
+    this.callSoundMode = CallSoundMode.standardBell,
     this.availableVoices = const [TtsVoiceOption.defaultIndonesian],
     this.lastTestMessage,
   });
@@ -27,6 +30,7 @@ class SoundSettings {
     double? volume,
     double? speechRate,
     String? preferredVoice,
+    CallSoundMode? callSoundMode,
     List<TtsVoiceOption>? availableVoices,
     String? lastTestMessage,
   }) {
@@ -35,6 +39,7 @@ class SoundSettings {
       volume: volume ?? this.volume,
       speechRate: speechRate ?? this.speechRate,
       preferredVoice: preferredVoice ?? this.preferredVoice,
+      callSoundMode: callSoundMode ?? this.callSoundMode,
       availableVoices: availableVoices ?? this.availableVoices,
       lastTestMessage: lastTestMessage ?? this.lastTestMessage,
     );
@@ -43,10 +48,21 @@ class SoundSettings {
 
 class SoundSettingsNotifier extends StateNotifier<SoundSettings> {
   final SoundService _soundService;
+  final void Function(String key, String? value) _writePref;
 
-  SoundSettingsNotifier({SoundService? soundService})
-      : _soundService = soundService ?? SoundService(),
-        super(const SoundSettings());
+  SoundSettingsNotifier({
+    SoundService? soundService,
+    String? Function(String key)? readPref,
+    void Function(String key, String? value)? writePref,
+  })  : _soundService = soundService ?? SoundService(),
+        _writePref = writePref ?? LocalPrefs.setString,
+        super(
+          SoundSettings(
+            callSoundMode: CallSoundMode.fromId(
+              (readPref ?? LocalPrefs.getString)(LocalPrefs.callSoundModeKey),
+            ),
+          ),
+        );
 
   Future<void> activateAudio() async {
     state = state.copyWith(audioUnlocked: true);
@@ -87,11 +103,16 @@ class SoundSettingsNotifier extends StateNotifier<SoundSettings> {
     state = state.copyWith(preferredVoice: voice);
   }
 
+  void setCallSoundMode(CallSoundMode mode) {
+    _writePref(LocalPrefs.callSoundModeKey, mode.id);
+    state = state.copyWith(callSoundMode: mode);
+  }
+
   void setLastTestMessage(String msg) {
     state = state.copyWith(lastTestMessage: msg);
   }
 
-  /// Putar tes suara (bel + TTS `id-ID`) saat pengguna menekan Uji Suara / Tes Audio TTS.
+  /// Putar tes suara (bel/MP3 sesuai setelan + TTS `id-ID`) saat pengguna menekan Uji Suara / Tes Audio TTS.
   Future<void> playTestSound(String speechText) async {
     if (!state.audioUnlocked) {
       state = state.copyWith(audioUnlocked: true);
@@ -103,6 +124,7 @@ class SoundSettingsNotifier extends StateNotifier<SoundSettings> {
       volume: state.volume,
       speechRate: state.speechRate,
       voiceId: state.preferredVoice,
+      callSoundMode: state.callSoundMode,
     );
   }
 
@@ -122,6 +144,7 @@ class SoundSettingsNotifier extends StateNotifier<SoundSettings> {
       volume: state.volume,
       speechRate: state.speechRate,
       voiceId: state.preferredVoice,
+      callSoundMode: state.callSoundMode,
     );
   }
 

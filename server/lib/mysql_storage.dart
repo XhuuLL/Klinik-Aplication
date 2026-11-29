@@ -80,7 +80,7 @@ class DbConfig {
         host: host,
         port: port,
         user: user,
-        password: password,
+        password: password.isEmpty ? null : password,
         db: database,
         timeout: const Duration(seconds: 5),
       );
@@ -323,7 +323,7 @@ class MysqlStorage extends QueueStorage {
         sha256.convert(utf8.encode('1234')).toString();
 
     return AppConfig(
-      clinicName: settings['nama_klinik'] ?? 'Klinik Pratama Sehat & Terpadu',
+      clinicName: settings['nama_klinik'] ?? 'Klinik Paquito Subianto',
       clinicSubtitle:
           settings['subjudul_klinik'] ?? 'Fasilitas Tingkat Pertama',
       pin: pinHash,

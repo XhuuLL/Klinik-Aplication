@@ -8,6 +8,9 @@ import 'package:sim_antre/pages/kiosk_page.dart';
 import 'package:sim_antre/pages/monitor_page.dart';
 import 'package:sim_antre/pages/ticket_status_page.dart';
 import 'package:sim_antre/providers/queue_provider.dart';
+import 'package:sim_antre/providers/sound_provider.dart';
+import 'package:sim_antre/services/local_prefs.dart';
+import 'package:sim_antre/services/sound_service.dart';
 import 'package:sim_antre/services/ws_client.dart';
 import 'package:sim_antre/theme/app_theme.dart';
 
@@ -18,7 +21,7 @@ QueueState _sampleQueueState() {
     serverTime: now,
     date: '2026-11-27',
     config: const AppConfig(
-      clinicName: 'Klinik Pratama Sehat & Terpadu',
+      clinicName: 'Klinik Paquito Subianto',
       clinicSubtitle: 'Fasilitas Tingkat Pertama',
       pin: '',
       services: [
@@ -319,6 +322,71 @@ void main() {
     await tester.pump();
     expect(find.text('Ekspor CSV (1)'), findsOneWidget);
     expect(find.text('A-014'), findsNothing);
+
+    await tester.binding.setSurfaceSize(null);
+  });
+
+  testWidgets('MonitorPage Setelan Suara menampilkan Bunyi Panggilan dan menyimpannya', (
+    WidgetTester tester,
+  ) async {
+    final memPrefs = <String, String>{};
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    await tester.pumpWidget(
+      ProviderScope(
+        key: UniqueKey(),
+        overrides: [
+          queueProvider.overrideWith((ref) => _FakeQueueNotifier()),
+          soundSettingsProvider.overrideWith(
+            (ref) => SoundSettingsNotifier(
+              readPref: (k) => memPrefs[k],
+              writePref: (k, v) {
+                if (v == null) {
+                  memPrefs.remove(k);
+                } else {
+                  memPrefs[k] = v;
+                }
+              },
+            ),
+          ),
+          serverClockTickProvider.overrideWith(
+            (ref) => Stream.value(DateTime.utc(2026, 11, 27, 5, 22, 20)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(),
+          home: const MonitorPage(),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Buka Setelan Suara dari tombol ikon di Monitor mobile
+    final settingsBtn = find.byTooltip('Setelan Suara');
+    await tester.ensureVisible(settingsBtn);
+    await tester.tap(settingsBtn);
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Bunyi Panggilan'), findsOneWidget);
+    expect(find.text('Suara Biasa'), findsOneWidget);
+    expect(find.text('Wiwok Detok'), findsOneWidget);
+
+    // Pilih Wiwok Detok -> tersimpan di prefs
+    final wiwokItem = find.text('Wiwok Detok');
+    await tester.ensureVisible(wiwokItem);
+    await tester.tap(wiwokItem);
+    await tester.pump();
+    expect(memPrefs[LocalPrefs.callSoundModeKey], CallSoundMode.wiwokDetok.id);
+
+    // Tutup dialog dan tekan Uji Suara -> pesan memakai Wiwok Detok
+    await tester.tap(find.text('Tutup'));
+    await tester.pumpAndSettle();
+
+    final testSoundBtn = find.text('Uji Suara');
+    await tester.ensureVisible(testSoundBtn);
+    await tester.tap(testSoundBtn);
+    await tester.pump();
+    expect(find.textContaining('Wiwok Detok & TTS'), findsOneWidget);
 
     await tester.binding.setSurfaceSize(null);
   });

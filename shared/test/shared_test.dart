@@ -59,7 +59,7 @@ void main() {
 
   group('QueueState & Keamanan Snapshot', () {
     const config = AppConfig(
-      clinicName: 'Klinik Pratama Sehat & Terpadu',
+      clinicName: 'Klinik Paquito Subianto',
       pin: '1234',
       services: [
         Service(code: 'A', name: 'Poli Umum'),

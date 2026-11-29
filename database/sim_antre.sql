@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS antrean (
 
 -- Data awal
 INSERT IGNORE INTO pengaturan (kunci, nilai) VALUES
-  ('nama_klinik', 'Klinik Pratama Sehat & Terpadu'),
+  ('nama_klinik', 'Klinik Paquito Subianto'),
   ('pengumuman', 'Harap siapkan KTP / Kartu BPJS Kesehatan dan struk antrean. Pasien lansia dan disabilitas mendapat prioritas.'),
   ('jam_buka', '08:00'),
   ('jam_tutup', '16:00'),

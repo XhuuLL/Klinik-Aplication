@@ -97,6 +97,13 @@ class MobileModeTopHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final clinicName = ref.watch(
+      queueProvider.select((s) => s.queueState?.config.clinicName),
+    );
+    final headerEyebrow = (clinicName != null && clinicName.trim().isNotEmpty)
+        ? clinicName.trim().toUpperCase()
+        : 'KLINIK PAQUITO SUBIANTO';
+
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       decoration: const BoxDecoration(
@@ -111,13 +118,13 @@ class MobileModeTopHeader extends ConsumerWidget {
                 child: InkWell(
                   onTap: () => context.go('/'),
                   borderRadius: BorderRadius.circular(8),
-                  child: const Column(
+                  child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'KLINIK PRATAMA',
+                        headerEyebrow,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: const TextStyle(
                           fontFamily: AppTextStyles.sansFont,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
@@ -125,7 +132,7 @@ class MobileModeTopHeader extends ConsumerWidget {
                           letterSpacing: 0.6,
                         ),
                       ),
-                      Text(
+                      const Text(
                         'SIM-ANTRE',
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(

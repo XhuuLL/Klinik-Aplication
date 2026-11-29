@@ -10,7 +10,7 @@ import 'package:test/test.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 AppConfig _integrationConfig() => const AppConfig(
-      clinicName: 'Klinik Pratama Sehat & Terpadu',
+      clinicName: 'Klinik Paquito Subianto',
       pin: '1234',
       services: [
         Service(code: 'A', name: 'Poli Umum & Dokter Keluarga'),

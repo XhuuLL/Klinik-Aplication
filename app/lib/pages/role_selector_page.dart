@@ -15,7 +15,7 @@ class RoleSelectorPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appState = ref.watch(queueProvider);
     final clinicName =
-        appState.queueState?.config.clinicName ?? 'Klinik Pratama Sehat & Terpadu';
+        appState.queueState?.config.clinicName ?? 'Klinik Paquito Subianto';
     final clinicSubtitle =
         appState.queueState?.config.clinicSubtitle ?? 'Fasilitas Tingkat Pertama';
 
